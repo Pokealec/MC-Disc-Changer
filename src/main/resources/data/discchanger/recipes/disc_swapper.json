@@ -1,0 +1,13 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": ["NPN", "CDA", "NPN"],
+  "key": {
+    "N": [{ "tag": "forge:nuggets/gold" }, { "tag": "forge:nuggets/iron" }],
+    "P": { "tag": "minecraft:planks" },
+    "C": [{ "tag": "minecraft:coals" }, { "item": "minecraft:ink_sac" }, { "tag": "forge:dyes" }],
+    "D": { "type": "discchanger:any_disc" },
+    "A": { "item": "minecraft:paper" }
+  },
+  "result": { "item": "discchanger:disc_swapper" }
+}
