@@ -1,0 +1,26 @@
+name: Build mod
+on: [push, workflow_dispatch]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Set up Forge MDK and build
+        run: |
+          curl -fLo mdk.zip https://maven.minecraftforge.net/net/minecraftforge/forge/1.20.1-47.3.0/forge-1.20.1-47.3.0-mdk.zip
+          unzip -q mdk.zip -d mdk
+          rm -rf mdk/src/main/java/com/example/examplemod
+          cp -r src/. mdk/src/
+          cd mdk
+          sed -i 's/^mod_id=.*/mod_id=discchanger/; s/^mod_name=.*/mod_name=Music Disc Changer/; s/^mod_group_id=.*/mod_group_id=com.example.discchanger/; s/^mod_authors=.*/mod_authors=Pokealec/' gradle.properties
+          chmod +x gradlew
+          ./gradlew build --no-daemon
+      - uses: actions/upload-artifact@v4
+        with:
+          name: music-disc-changer-jar
+          path: mdk/build/libs/*.jar
+ 
