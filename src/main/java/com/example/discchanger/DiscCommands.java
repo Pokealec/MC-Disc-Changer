@@ -4,6 +4,10 @@ import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
+import com.mojang.brigadier.suggestion.Suggestions;
+import com.mojang.brigadier.suggestion.SuggestionsBuilder;
+import net.minecraft.ChatFormatting;
+import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.network.chat.Component;
@@ -17,6 +21,9 @@ import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.TreeMap;
+import java.util.concurrent.CompletableFuture;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -51,7 +58,9 @@ public final class DiscCommands {
             event.getDispatcher().register(command);
         }
         event.getDispatcher().register(Commands.literal("discmod")
+                .executes(c -> listMods(c.getSource()))
                 .then(Commands.argument("input", StringArgumentType.greedyString())
+                        .suggests((c, builder) -> suggestMods(builder))
                         .executes(c -> modSetting(c.getSource(), StringArgumentType.getString(c, "input")))));
         event.getDispatcher().register(Commands.literal("discrandom")
                 .requires(source -> source.hasPermission(2))
@@ -77,6 +86,55 @@ public final class DiscCommands {
                     .executes(c -> DiscFiles.load(c.getSource(), StringArgumentType.getString(c, "file"), true)));
         }
         command.then(Commands.literal("import").then(file));
+    }
+
+    /** Mod IDs that have discs, with their display names. */
+    private static Map<String, String> discMods() {
+        Map<String, String> mods = new TreeMap<>();
+        for (Item item : DiscPool.all()) mods.put(DiscBlacklist.modId(item), DiscNames.modName(item));
+        return mods;
+    }
+
+    /** Suggests mod IDs first, then actions once a mod has been typed. */
+    private static CompletableFuture<Suggestions> suggestMods(SuggestionsBuilder builder) {
+        String typed = builder.getRemaining();
+        Map<String, String> mods = discMods();
+        int space = typed.lastIndexOf(' ');
+        int comma = typed.lastIndexOf(',');
+        String before = space < 0 ? "" : typed.substring(0, space).trim();
+        boolean wantsAction = space > comma && !before.isEmpty() && !before.endsWith(",");
+        int start = wantsAction ? space + 1 : comma + 1;
+        while (start < typed.length() && typed.charAt(start) == ' ') start++;
+        String partial = typed.substring(start).toLowerCase(Locale.ROOT);
+        SuggestionsBuilder offset = builder.createOffset(builder.getStart() + start);
+        if (wantsAction) {
+            for (String action : new String[] {"enable", "disable", "clear", "1", "5"}) {
+                if (action.startsWith(partial)) offset.suggest(action);
+            }
+        } else {
+            mods.forEach((id, name) -> {
+                if (id.startsWith(partial) || name.toLowerCase(Locale.ROOT).startsWith(partial)) {
+                    offset.suggest(id, Component.literal(name));
+                }
+            });
+        }
+        return offset.buildFuture();
+    }
+
+    /** Plain "/discmod": every mod with discs. Clicking one starts the command. */
+    private static int listMods(CommandSourceStack source) {
+        say(source, "Mods with discs (click one, then add a percent, clear, enable or disable):");
+        DiscBlacklist data = DiscBlacklist.get(source.getServer());
+        discMods().forEach((id, name) -> {
+            Double chance = data.getModChance(id);
+            String state = (data.isModDisabled(id) ? " [disabled]" : "")
+                    + (chance == null ? "" : " [" + format(chance) + "%]");
+            Component line = Component.literal(id).withStyle(style -> style.withColor(ChatFormatting.AQUA)
+                            .withClickEvent(new ClickEvent(ClickEvent.Action.SUGGEST_COMMAND, "/discmod " + id + " ")))
+                    .append(Component.literal(" - " + name + state).withStyle(ChatFormatting.GRAY));
+            source.sendSuccess(() -> line, false);
+        });
+        return 1;
     }
 
     /** "/discmod <mod> <percent | clear | enable | disable>". */
