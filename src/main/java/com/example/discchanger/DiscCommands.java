@@ -1,5 +1,6 @@
 package com.example.discchanger;
 
+import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
@@ -57,13 +58,26 @@ public final class DiscCommands {
     /** Both list commands accept the same words. Settings and clear are shared. */
     private static LiteralArgumentBuilder<CommandSourceStack> listCommand(String name, boolean blacklist) {
         LiteralArgumentBuilder<CommandSourceStack> command = Commands.literal(name)
-                .executes(c -> show(c.getSource(), blacklist))
+                .executes(c -> DiscListView.overview(c.getSource(), blacklist, 1))
                 .then(Commands.literal("on").executes(c -> toggle(c.getSource(), true)))
                 .then(Commands.literal("off").executes(c -> toggle(c.getSource(), false)))
                 .then(Commands.literal("clear").executes(c -> clear(c.getSource())))
                 .then(Commands.literal("exclude").executes(c -> listChance(c.getSource(), blacklist, 0.0)));
+        // Targets of the clickable links in the list display.
+        command.then(Commands.literal("page")
+                .then(Commands.argument("page", IntegerArgumentType.integer(1))
+                        .executes(c -> DiscListView.overview(c.getSource(), blacklist,
+                                IntegerArgumentType.getInteger(c, "page")))));
+        command.then(Commands.literal("view")
+                .then(Commands.argument("mod", StringArgumentType.word())
+                        .executes(c -> DiscListView.mod(c.getSource(), blacklist,
+                                StringArgumentType.getString(c, "mod"), 1))
+                        .then(Commands.argument("page", IntegerArgumentType.integer(1))
+                                .executes(c -> DiscListView.mod(c.getSource(), blacklist,
+                                        StringArgumentType.getString(c, "mod"),
+                                        IntegerArgumentType.getInteger(c, "page"))))));
         for (String word : LIST_WORDS) {
-            command.then(Commands.literal(word).executes(c -> show(c.getSource(), blacklist)));
+            command.then(Commands.literal(word).executes(c -> DiscListView.overview(c.getSource(), blacklist, 1)));
         }
         return command.then(Commands.argument("input", StringArgumentType.greedyString())
                 .executes(c -> handle(c.getSource(), StringArgumentType.getString(c, "input"), blacklist)));
@@ -241,29 +255,6 @@ public final class DiscCommands {
             }
         }
         return 1;
-    }
-
-    /** The whitelist is every disc not on the blacklist. */
-    private static int show(CommandSourceStack source, boolean blacklist) {
-        MinecraftServer server = source.getServer();
-        DiscBlacklist data = DiscBlacklist.get(server);
-        List<Item> all = DiscPool.all();
-        String problem = DiscPool.problem();
-        if (problem != null) say(source, problem);
-        boolean on = server.getGameRules().getBoolean(DiscBlacklist.RULE);
-        boolean simple = server.getGameRules().getBoolean(DiscBlacklist.SIMPLE);
-        double[] odds = data.odds(all, on, simple);
-        List<String> names = new ArrayList<>();
-        for (int i = 0; i < all.size(); i++) {
-            Item item = all.get(i);
-            if (data.contains(item) != blacklist) continue;
-            names.add(DiscNames.label(item, all) + String.format(Locale.ROOT, " (%.4f%%)", odds[i] * 100)
-                    + (data.isLocked(item) ? " [locked]" : ""));
-        }
-        names.sort(String::compareToIgnoreCase);
-        String header = (blacklist ? "Blacklist" : "Whitelist")
-                + (!on ? " (blacklist off)" : simple ? " (simple mode)" : "") + ": ";
-        return say(source, header + (names.isEmpty() ? "none" : String.join(", ", names)));
     }
 
     private static String format(double value) {
