@@ -4,14 +4,15 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.world.item.Rarity;
-import net.minecraft.world.item.CreativeModeTabs;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.item.CreativeModeTab;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.crafting.RecipeSerializer;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.common.crafting.CraftingHelper;
 import net.minecraftforge.fml.ModLoadingContext;
 import net.minecraftforge.fml.config.ModConfig;
-import net.minecraftforge.event.BuildCreativeModeTabContentsEvent;
 import net.minecraftforge.eventbus.api.IEventBus;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
@@ -51,6 +52,19 @@ public class DiscChangerMod {
     public static final RegistryObject<RecipeSerializer<?>> SWAPPER_RECIPE =
             SERIALIZERS.register("disc_swapper", DiscSwapperRecipe.Serializer::new);
 
+    public static final DeferredRegister<CreativeModeTab> TABS =
+            DeferredRegister.create(Registries.CREATIVE_MODE_TAB, MODID);
+
+    public static final RegistryObject<CreativeModeTab> TAB = TABS.register("main",
+            () -> CreativeModeTab.builder()
+                    .title(Component.translatable("itemGroup.discchanger"))
+                    .icon(() -> new ItemStack(DISC_SWAPPER.get()))
+                    .displayItems((parameters, output) -> {
+                        output.accept(DISC_SWAPPER.get());
+                        output.accept(RICKROLL.get());
+                    })
+                    .build());
+
     public DiscChangerMod() {
         IEventBus bus = FMLJavaModLoadingContext.get().getModEventBus();
         SOUNDS.register(bus);
@@ -61,18 +75,12 @@ public class DiscChangerMod {
         MinecraftForge.EVENT_BUS.addListener(DiscCommands::register);
         MinecraftForge.EVENT_BUS.addListener(DiscBlacklist::onServerStarted);
         bus.addListener(this::registerIngredient);
-        bus.addListener(this::addToCreativeTab);
+        TABS.register(bus);
     }
 
     private void registerIngredient(RegisterEvent event) {
         if (event.getRegistryKey().equals(Registries.RECIPE_SERIALIZER)) {
             CraftingHelper.register(new ResourceLocation(MODID, "any_disc"), AnyDiscIngredient.Serializer.INSTANCE);
-        }
-    }
-
-    private void addToCreativeTab(BuildCreativeModeTabContentsEvent event) {
-        if (event.getTabKey() == CreativeModeTabs.TOOLS_AND_UTILITIES) {
-            event.accept(DISC_SWAPPER);
         }
     }
 }

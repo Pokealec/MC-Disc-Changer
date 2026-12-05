@@ -248,6 +248,8 @@ public final class DiscCommands {
         MinecraftServer server = source.getServer();
         DiscBlacklist data = DiscBlacklist.get(server);
         List<Item> all = DiscPool.all();
+        String problem = DiscPool.problem();
+        if (problem != null) say(source, problem);
         boolean on = server.getGameRules().getBoolean(DiscBlacklist.RULE);
         boolean simple = server.getGameRules().getBoolean(DiscBlacklist.SIMPLE);
         double[] odds = data.odds(all, on, simple);
