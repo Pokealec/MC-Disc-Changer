@@ -1,0 +1,15 @@
+{
+  "secret_found": {
+    "sounds": [
+      "discchanger:secret_found"
+    ]
+  },
+  "secret_disc": {
+    "sounds": [
+      {
+        "name": "discchanger:secret_disc",
+        "stream": true
+      }
+    ]
+  }
+}

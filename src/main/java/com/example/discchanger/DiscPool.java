@@ -18,7 +18,8 @@ public final class DiscPool {
     private DiscPool() {}
 
     public static boolean isDisc(ItemStack stack) {
-        if (stack.isEmpty() || stack.is(DiscChangerMod.DISC_SWAPPER.get())) return false;
+        if (stack.isEmpty() || stack.is(DiscChangerMod.DISC_SWAPPER.get())
+                || stack.is(DiscChangerMod.RICKROLL.get())) return false;
         return stack.is(ItemTags.MUSIC_DISCS)
                 || stack.is(FORGE_DISCS)
                 || stack.is(COMMON_DISCS)

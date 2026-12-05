@@ -2,9 +2,15 @@ package com.example.discchanger;
 
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.sounds.SoundEvent;
+import net.minecraft.world.item.Rarity;
 import net.minecraft.world.item.CreativeModeTabs;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.item.crafting.RecipeSerializer;
+import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.common.crafting.CraftingHelper;
+import net.minecraftforge.fml.ModLoadingContext;
+import net.minecraftforge.fml.config.ModConfig;
 import net.minecraftforge.event.BuildCreativeModeTabContentsEvent;
 import net.minecraftforge.eventbus.api.IEventBus;
 import net.minecraftforge.fml.common.Mod;
@@ -21,12 +27,39 @@ public class DiscChangerMod {
     public static final DeferredRegister<Item> ITEMS =
             DeferredRegister.create(ForgeRegistries.ITEMS, MODID);
 
+    public static final DeferredRegister<SoundEvent> SOUNDS =
+            DeferredRegister.create(ForgeRegistries.SOUND_EVENTS, MODID);
+
+    public static final RegistryObject<SoundEvent> SECRET_FOUND = sound("secret_found");
+    public static final RegistryObject<SoundEvent> SECRET_SONG = sound("secret_disc");
+
+    private static RegistryObject<SoundEvent> sound(String name) {
+        return SOUNDS.register(name,
+                () -> SoundEvent.createVariableRangeEvent(new ResourceLocation(MODID, name)));
+    }
+
     public static final RegistryObject<Item> DISC_SWAPPER =
-            ITEMS.register("disc_swapper", () -> new DiscSwapperItem(new Item.Properties().stacksTo(1)));
+            ITEMS.register("disc_swapper", () -> new DiscSwapperItem(new Item.Properties().stacksTo(64)));
+
+    /** Secret disc. Not part of the normal disc pool. */
+    public static final RegistryObject<Item> RICKROLL =
+            ITEMS.register("rickroll", () -> new SecretDiscItem(new Item.Properties().stacksTo(1).rarity(Rarity.RARE)));
+
+    public static final DeferredRegister<RecipeSerializer<?>> SERIALIZERS =
+            DeferredRegister.create(ForgeRegistries.RECIPE_SERIALIZERS, MODID);
+
+    public static final RegistryObject<RecipeSerializer<?>> SWAPPER_RECIPE =
+            SERIALIZERS.register("disc_swapper", DiscSwapperRecipe.Serializer::new);
 
     public DiscChangerMod() {
         IEventBus bus = FMLJavaModLoadingContext.get().getModEventBus();
+        SOUNDS.register(bus);
         ITEMS.register(bus);
+        SERIALIZERS.register(bus);
+        ModLoadingContext.get().registerConfig(ModConfig.Type.COMMON, DiscConfig.SPEC);
+        DiscBlacklist.registerGameRules();
+        MinecraftForge.EVENT_BUS.addListener(DiscCommands::register);
+        MinecraftForge.EVENT_BUS.addListener(DiscBlacklist::onServerStarted);
         bus.addListener(this::registerIngredient);
         bus.addListener(this::addToCreativeTab);
     }

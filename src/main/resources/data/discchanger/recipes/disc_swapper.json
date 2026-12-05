@@ -1,5 +1,5 @@
 {
-  "type": "minecraft:crafting_shaped",
+  "type": "discchanger:disc_swapper",
   "category": "misc",
   "pattern": ["NPN", "CDA", "NPN"],
   "key": {

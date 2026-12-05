@@ -1,1 +1,8 @@
-{ "item.discchanger.disc_swapper": "Disc Swapper" }
+{
+  "item.discchanger.disc_swapper": "Disc Swapper",
+  "item.discchanger.rickroll": "Rickroll Disc",
+  "gamerule.discBlacklist": "Use disc blacklist",
+  "gamerule.discSimpleMode": "Simple disc mode",
+  "gamerule.discSimpleMode.description": "Used discs are less likely instead of never rolled. Recommended if you don't want to worry about discs too much.",
+  "item.discchanger.rickroll.desc": "Secret Disc"
+}
