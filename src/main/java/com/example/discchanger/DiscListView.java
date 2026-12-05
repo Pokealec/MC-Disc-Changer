@@ -58,7 +58,8 @@ public final class DiscListView {
             List<Entry> entries = shown.get(id);
             long black = entries.stream().filter(Entry::black).count();
             long white = entries.size() - black;
-            String status = black == 0 ? "all available" : white == 0 ? "all blacklisted" : "partial";
+            boolean disabled = DiscBlacklist.get(source.getServer()).isModDisabled(id);
+            String status = disabled ? "disabled" : black == 0 ? "all available" : white == 0 ? "all blacklisted" : "partial";
             MutableComponent line = Component.literal(modName(entries)).withStyle(ChatFormatting.YELLOW)
                     .append(Component.literal(" (" + status + ")").withStyle(ChatFormatting.GRAY));
             if (white > 0) line.append(" ").append(link("[whitelist " + white + "]",

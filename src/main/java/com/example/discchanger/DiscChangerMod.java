@@ -1,6 +1,8 @@
 package com.example.discchanger;
 
+import com.mojang.serialization.Codec;
 import net.minecraft.core.registries.Registries;
+import net.minecraftforge.common.loot.IGlobalLootModifier;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.world.item.Rarity;
@@ -65,6 +67,12 @@ public class DiscChangerMod {
                     })
                     .build());
 
+    public static final DeferredRegister<Codec<? extends IGlobalLootModifier>> LOOT_MODIFIERS =
+            DeferredRegister.create(ForgeRegistries.Keys.GLOBAL_LOOT_MODIFIER_SERIALIZERS, MODID);
+
+    public static final RegistryObject<Codec<DisabledDiscLoot>> REPLACE_DISABLED =
+            LOOT_MODIFIERS.register("replace_disabled", () -> DisabledDiscLoot.CODEC);
+
     public DiscChangerMod() {
         IEventBus bus = FMLJavaModLoadingContext.get().getModEventBus();
         SOUNDS.register(bus);
@@ -76,6 +84,7 @@ public class DiscChangerMod {
         MinecraftForge.EVENT_BUS.addListener(DiscBlacklist::onServerStarted);
         bus.addListener(this::registerIngredient);
         TABS.register(bus);
+        LOOT_MODIFIERS.register(bus);
     }
 
     private void registerIngredient(RegisterEvent event) {

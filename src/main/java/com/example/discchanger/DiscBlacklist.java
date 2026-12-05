@@ -31,6 +31,9 @@ public class DiscBlacklist extends SavedData {
     /** Percent chances set on individual discs. */
     private final Map<String, Double> overrides = new TreeMap<>();
     private double secretPercent = DEFAULT_SECRET_PERCENT;
+    /** Percent chance for each disc of a mod, by mod ID. */
+    private final Map<String, Double> modChances = new TreeMap<>();
+    private final Set<String> disabledMods = new TreeSet<>();
     private boolean initialized = false;
 
     public static void registerGameRules() {
@@ -64,6 +67,10 @@ public class DiscBlacklist extends SavedData {
         CompoundTag chances = tag.getCompound("Overrides");
         for (String key : chances.getAllKeys()) data.overrides.put(key, chances.getDouble(key));
         if (tag.contains("SecretPercent")) data.secretPercent = tag.getDouble("SecretPercent");
+        CompoundTag mods = tag.getCompound("ModChances");
+        for (String key : mods.getAllKeys()) data.modChances.put(key, mods.getDouble(key));
+        ListTag disabled = tag.getList("DisabledMods", Tag.TAG_STRING);
+        for (int i = 0; i < disabled.size(); i++) data.disabledMods.add(disabled.getString(i));
         data.initialized = tag.getBoolean("Initialized");
         return data;
     }
@@ -80,6 +87,12 @@ public class DiscBlacklist extends SavedData {
         overrides.forEach(chances::putDouble);
         tag.put("Overrides", chances);
         tag.putDouble("SecretPercent", secretPercent);
+        CompoundTag mods = new CompoundTag();
+        modChances.forEach(mods::putDouble);
+        tag.put("ModChances", mods);
+        ListTag disabled = new ListTag();
+        for (String id : disabledMods) disabled.add(StringTag.valueOf(id));
+        tag.put("DisabledMods", disabled);
         tag.putBoolean("Initialized", initialized);
         return tag;
     }
@@ -129,7 +142,54 @@ public class DiscBlacklist extends SavedData {
 
     public void clearOverrides() {
         overrides.clear();
+        modChances.clear();
         secretPercent = DEFAULT_SECRET_PERCENT;
+        setDirty();
+    }
+
+    public static String modId(Item item) {
+        String id = id(item);
+        return id.substring(0, id.indexOf(':'));
+    }
+
+    public Double getOverride(Item item) {
+        return overrides.get(id(item));
+    }
+
+    public Double getModChance(String mod) {
+        return modChances.get(mod);
+    }
+
+    public Set<String> configuredMods() {
+        Set<String> mods = new TreeSet<>(modChances.keySet());
+        mods.addAll(disabledMods);
+        return mods;
+    }
+
+    /** Pass null to clear. Replaces any single-disc chances given for that mod. */
+    public void setModChance(String mod, Double percent) {
+        if (percent == null) {
+            modChances.remove(mod);
+        } else {
+            modChances.put(mod, percent);
+            overrides.keySet().removeIf(id -> id.startsWith(mod + ":"));
+        }
+        setDirty();
+    }
+
+    public boolean isModDisabled(String mod) {
+        return disabledMods.contains(mod);
+    }
+
+    public void setModDisabled(String mod, boolean disabled) {
+        if (disabled) disabledMods.add(mod); else disabledMods.remove(mod);
+        setDirty();
+    }
+
+    public void resetAll() {
+        clear();
+        clearOverrides();
+        disabledMods.clear();
         setDirty();
     }
 
@@ -154,10 +214,12 @@ public class DiscBlacklist extends SavedData {
         double shares = 0;
         for (int i = 0; i < result.length; i++) {
             Item item = items.get(i);
+            if (disabledMods.contains(modId(item))) continue;
+            Double set = overrides.containsKey(id(item)) ? overrides.get(id(item)) : modChances.get(modId(item));
             if (!useBlacklist) {
                 share[i] = 1;
-            } else if (overrides.containsKey(id(item))) {
-                result[i] = overrides.get(id(item));
+            } else if (set != null) {
+                result[i] = set;
                 fixed += result[i];
             } else {
                 share[i] = contains(item) ? (simple ? SIMPLE_WEIGHT : 0) : 1;

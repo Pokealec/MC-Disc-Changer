@@ -47,12 +47,70 @@ public final class DiscCommands {
                 command.then(Commands.literal(word)
                         .executes(c -> reset(c.getSource(), word.equals("simple"))));
             }
+            addFileCommands(command);
             event.getDispatcher().register(command);
         }
+        event.getDispatcher().register(Commands.literal("discmod")
+                .then(Commands.argument("input", StringArgumentType.greedyString())
+                        .executes(c -> modSetting(c.getSource(), StringArgumentType.getString(c, "input")))));
         event.getDispatcher().register(Commands.literal("discrandom")
                 .requires(source -> source.hasPermission(2))
                 .executes(c -> random(c.getSource(), false))
                 .then(Commands.literal("all").executes(c -> random(c.getSource(), true))));
+    }
+
+    private static void addFileCommands(LiteralArgumentBuilder<CommandSourceStack> command) {
+        command.then(Commands.literal("export")
+                .executes(c -> DiscFiles.export(c.getSource(), "disclists", false))
+                .then(Commands.literal("names")
+                        .executes(c -> DiscFiles.export(c.getSource(), "discnames", true))
+                        .then(Commands.argument("file", StringArgumentType.word())
+                                .executes(c -> DiscFiles.export(c.getSource(),
+                                        StringArgumentType.getString(c, "file"), true))))
+                .then(Commands.argument("file", StringArgumentType.word())
+                        .executes(c -> DiscFiles.export(c.getSource(),
+                                StringArgumentType.getString(c, "file"), false))));
+        var file = Commands.argument("file", StringArgumentType.word())
+                .executes(c -> DiscFiles.load(c.getSource(), StringArgumentType.getString(c, "file"), false));
+        for (String word : new String[] {"static", "stay", "persistent"}) {
+            file.then(Commands.literal(word)
+                    .executes(c -> DiscFiles.load(c.getSource(), StringArgumentType.getString(c, "file"), true)));
+        }
+        command.then(Commands.literal("import").then(file));
+    }
+
+    /** "/discmod <mod> <percent | clear | enable | disable>". */
+    private static int modSetting(CommandSourceStack source, String input) {
+        Matcher match = CHANCE.matcher(input.trim());
+        if (!match.matches()) {
+            source.sendFailure(Component.literal("Use /discmod <mod> <percent, clear, enable or disable>."));
+            return 0;
+        }
+        String action = match.group(2).toLowerCase(Locale.ROOT);
+        Double percent = number(action);
+        if (!action.equals("clear") && !action.equals("enable") && !action.equals("disable")
+                && (percent == null || !valid(percent))) {
+            return badNumber(source);
+        }
+        DiscBlacklist data = DiscBlacklist.get(source.getServer());
+        List<Item> all = DiscPool.all();
+        for (String part : match.group(1).split(",")) {
+            String name = part.trim();
+            String mod = DiscNames.findMod(name, all);
+            if (mod == null) {
+                say(source, "No mod with discs called \"" + name + "\".");
+                continue;
+            }
+            if (action.equals("enable") || action.equals("disable")) {
+                data.setModDisabled(mod, action.equals("disable"));
+                say(source, mod + " discs " + action + "d.");
+            } else {
+                data.setModChance(mod, percent);
+                say(source, mod + " disc chance: " + (percent == null ? "default" : format(percent) + "% each"));
+            }
+            customized(source);
+        }
+        return 1;
     }
 
     /** Both list commands accept the same words. Settings and clear are shared. */
@@ -87,7 +145,10 @@ public final class DiscCommands {
         ServerPlayer player = source.getPlayerOrException();
         DiscBlacklist data = DiscBlacklist.get(source.getServer());
         List<Item> all = DiscPool.all();
-        List<Item> choices = ignoreLists ? all : all.stream().filter(item -> !data.contains(item)).toList();
+        List<Item> choices = all.stream()
+                .filter(item -> !data.isModDisabled(DiscBlacklist.modId(item)))
+                .filter(item -> ignoreLists || !data.contains(item))
+                .toList();
         if (choices.isEmpty()) {
             source.sendFailure(Component.literal("No discs available. Try /discrandom all."));
             return 0;
@@ -192,8 +253,7 @@ public final class DiscCommands {
     private static int reset(CommandSourceStack source, boolean simple) {
         MinecraftServer server = source.getServer();
         DiscBlacklist data = DiscBlacklist.get(server);
-        data.clear();
-        data.clearOverrides();
+        data.resetAll();
         server.getGameRules().getRule(DiscBlacklist.RULE).set(true, server);
         server.getGameRules().getRule(DiscBlacklist.SIMPLE).set(simple, server);
         return say(source, "Disc settings reset. Simple mode " + (simple ? "on." : "off."));

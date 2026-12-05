@@ -38,6 +38,16 @@ public final class DiscNames {
         return text.toLowerCase(Locale.ROOT).replace(" ", "").replace("_", "");
     }
 
+    /** The mod ID matching a mod ID or mod name, among mods that have discs. Null if none. */
+    public static String findMod(String input, List<Item> all) {
+        String wanted = normalize(input);
+        for (Item item : all) {
+            String id = key(item).getNamespace();
+            if (wanted.equals(normalize(id)) || wanted.equals(normalize(modName(item)))) return id;
+        }
+        return null;
+    }
+
     /** All discs matching "name", "name mod" or a full item ID. */
     public static List<Item> find(String input, List<Item> all) {
         String wanted = normalize(input);
