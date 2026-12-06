@@ -48,6 +48,13 @@ public final class DiscListView {
             if (entries.stream().anyMatch(e -> e.black() == blacklist)) shown.put(id, entries);
         });
         String title = blacklist ? "Disc Blacklist" : "Disc Whitelist";
+        double secret = DiscBlacklist.get(source.getServer()).getSecretPercent();
+        if (secret != DiscBlacklist.DEFAULT_SECRET_PERCENT) {
+            send(source, Component.literal("Rickroll Disc chance is " + BigDecimal.valueOf(secret)
+                            .stripTrailingZeros().toPlainString() + "%, not the default. ")
+                    .withStyle(ChatFormatting.RED)
+                    .append(link("[reset]", "/disc rickroll clear", "Restore the default chance", ChatFormatting.AQUA)));
+        }
         if (shown.isEmpty()) return send(source, header(source, title).append(": none"));
 
         List<String> ids = new ArrayList<>(shown.keySet());
@@ -63,15 +70,15 @@ public final class DiscListView {
             MutableComponent line = Component.literal(modName(entries)).withStyle(ChatFormatting.YELLOW)
                     .append(Component.literal(" (" + status + ")").withStyle(ChatFormatting.GRAY));
             if (white > 0) line.append(" ").append(link("[whitelist " + white + "]",
-                    "/discwhitelist view " + id, "Show whitelisted discs", ChatFormatting.GREEN));
+                    "/disc whitelist view " + id, "Show whitelisted discs", ChatFormatting.GREEN));
             if (black > 0) line.append(" ").append(link("[blacklist " + black + "]",
-                    "/discblacklist view " + id, "Show blacklisted discs", ChatFormatting.RED));
+                    "/disc blacklist view " + id, "Show blacklisted discs", ChatFormatting.RED));
             boolean same = entries.stream().map(e -> percent(e.percent())).distinct().count() == 1;
             line.append(Component.literal(" " + (same ? percent(entries.get(0).percent()) + " each" : "Mixed %"))
                     .withStyle(ChatFormatting.AQUA));
             send(source, line);
         }
-        String base = (blacklist ? "/discblacklist" : "/discwhitelist") + " page ";
+        String base = (blacklist ? "/disc blacklist" : "/disc whitelist") + " page ";
         return send(source, pager(base, current, pages));
     }
 
@@ -80,7 +87,7 @@ public final class DiscListView {
         List<Entry> entries = new ArrayList<>(collect(source.getServer(), all).getOrDefault(id, List.of()));
         entries.removeIf(e -> e.black() != blacklist);
         String list = blacklist ? "blacklist" : "whitelist";
-        String command = "/disc" + list;
+        String command = "/disc " + list;
         if (entries.isEmpty()) {
             send(source, Component.literal("No discs from " + id + " are on the " + list + "."));
             return send(source, link("[back]", command, "All mods", ChatFormatting.AQUA));

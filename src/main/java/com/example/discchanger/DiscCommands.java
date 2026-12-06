@@ -15,6 +15,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraftforge.event.CommandEvent;
 import net.minecraftforge.event.RegisterCommandsEvent;
 
 import java.math.BigDecimal;
@@ -27,10 +28,14 @@ import java.util.concurrent.CompletableFuture;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/** List commands work without cheats. /discrandom needs operator permission. */
+/** Everything lives under /disc. Works without cheats, except /disc random. */
 public final class DiscCommands {
-    private static final String[] RESET_COMMANDS = {
-            "disc", "disclists", "disclist", "discchange", "discchanger", "discswap", "discswapper", "discswitch"};
+    private static final Map<String, String> OLD_NAMES = Map.ofEntries(
+            Map.entry("discblacklist", "disc blacklist"), Map.entry("discwhitelist", "disc whitelist"),
+            Map.entry("discmod", "disc mod"), Map.entry("discrandom", "disc random"),
+            Map.entry("disclists", "disc"), Map.entry("disclist", "disc"), Map.entry("discchange", "disc"),
+            Map.entry("discchanger", "disc"), Map.entry("discswap", "disc"), Map.entry("discswapper", "disc"),
+            Map.entry("discswitch", "disc"));
     private static final String[] LIST_WORDS = {"list", "show", "display"};
 
     /** A space is required before the colon. */
@@ -42,30 +47,135 @@ public final class DiscCommands {
     private DiscCommands() {}
 
     public static void register(RegisterCommandsEvent event) {
-        event.getDispatcher().register(listCommand("discblacklist", true));
-        event.getDispatcher().register(listCommand("discwhitelist", false));
-        event.getDispatcher().register(Commands.literal("disc")
+        LiteralArgumentBuilder<CommandSourceStack> disc = Commands.literal("disc")
+                .then(listCommand("blacklist", true))
+                .then(listCommand("whitelist", false))
+                .then(Commands.literal("mod")
+                        .executes(c -> listMods(c.getSource()))
+                        .then(Commands.argument("input", StringArgumentType.greedyString())
+                                .suggests((c, builder) -> suggestMods(builder))
+                                .executes(c -> modSetting(c.getSource(), StringArgumentType.getString(c, "input")))))
+                .then(Commands.literal("random")
+                        .requires(source -> source.hasPermission(2))
+                        .executes(c -> random(c.getSource(), false))
+                        .then(Commands.literal("all").executes(c -> random(c.getSource(), true))))
                 .then(Commands.literal("clear").executes(c -> clearChances(c.getSource())))
-                .then(Commands.argument("input", StringArgumentType.greedyString())
-                        .executes(c -> discChance(c.getSource(), StringArgumentType.getString(c, "input")))));
-        for (String name : RESET_COMMANDS) {
-            LiteralArgumentBuilder<CommandSourceStack> command = Commands.literal(name);
-            for (String word : new String[] {"reset", "default", "normal", "simple"}) {
-                command.then(Commands.literal(word)
-                        .executes(c -> reset(c.getSource(), word.equals("simple"))));
-            }
-            addFileCommands(command);
-            event.getDispatcher().register(command);
+                .then(Commands.literal("help").executes(c -> help(c.getSource())))
+                .then(Commands.literal("odds")
+                        .then(Commands.argument("disc", StringArgumentType.greedyString())
+                                .suggests((c, builder) -> suggestDiscs(builder))
+                                .executes(c -> odds(c.getSource(), StringArgumentType.getString(c, "disc")))))
+                .then(Commands.literal("undo").executes(c -> undo(c.getSource())))
+                .then(Commands.literal("permissions")
+                        .executes(c -> showPermissions(c.getSource()))
+                        .then(Commands.literal("operators")
+                                .requires(source -> source.hasPermission(2))
+                                .executes(c -> setPermissions(c.getSource(), true)))
+                        .then(Commands.literal("everyone")
+                                .requires(source -> source.hasPermission(2))
+                                .executes(c -> setPermissions(c.getSource(), false))));
+        for (String word : new String[] {"reset", "default", "normal", "simple"}) {
+            disc.then(Commands.literal(word).executes(c -> reset(c.getSource(), word.equals("simple"))));
         }
-        event.getDispatcher().register(Commands.literal("discmod")
-                .executes(c -> listMods(c.getSource()))
-                .then(Commands.argument("input", StringArgumentType.greedyString())
-                        .suggests((c, builder) -> suggestMods(builder))
-                        .executes(c -> modSetting(c.getSource(), StringArgumentType.getString(c, "input")))));
-        event.getDispatcher().register(Commands.literal("discrandom")
-                .requires(source -> source.hasPermission(2))
-                .executes(c -> random(c.getSource(), false))
-                .then(Commands.literal("all").executes(c -> random(c.getSource(), true))));
+        addFileCommands(disc);
+        // "/disc <name> <percent or clear>". Words above take priority over disc names.
+        disc.then(Commands.argument("input", StringArgumentType.greedyString())
+                .executes(c -> discChance(c.getSource(), StringArgumentType.getString(c, "input"))));
+        event.getDispatcher().register(disc);
+    }
+
+    /**
+     * Older command names still work, but are not registered, so only "/disc"
+     * is suggested. They are rewritten just before running.
+     */
+    public static void redirectOldNames(CommandEvent event) {
+        CommandSourceStack source = event.getParseResults().getContext().getSource();
+        String input = event.getParseResults().getReader().getString();
+        if (input.startsWith("/")) input = input.substring(1);
+        int space = input.indexOf(' ');
+        String name = space < 0 ? input : input.substring(0, space);
+        String replacement = OLD_NAMES.get(name);
+        if (replacement == null) return;
+        String rewritten = replacement + (space < 0 ? "" : input.substring(space));
+        event.setParseResults(source.getServer().getCommands().getDispatcher().parse(rewritten, source));
+    }
+
+    /** Whether this source may change settings. Tells them if not. */
+    static boolean allowed(CommandSourceStack source) {
+        if (source.hasPermission(2)
+                || !source.getServer().getGameRules().getBoolean(DiscBlacklist.OP_ONLY)) return true;
+        source.sendFailure(Component.literal("Only operators can change disc settings here. You can still view them."));
+        return false;
+    }
+
+    private static CompletableFuture<Suggestions> suggestDiscs(SuggestionsBuilder builder) {
+        String typed = builder.getRemaining().toLowerCase(Locale.ROOT);
+        List<Item> all = DiscPool.all();
+        for (Item item : all) {
+            String label = DiscNames.label(item, all);
+            if (label.toLowerCase(Locale.ROOT).startsWith(typed)) builder.suggest(label);
+        }
+        return builder.buildFuture();
+    }
+
+    /** "/disc odds cat": the chance that one Swapper use gives that disc. */
+    private static int odds(CommandSourceStack source, String input) {
+        List<Item> all = DiscPool.all();
+        List<Item> found = DiscNames.find(input.trim(), all);
+        if (found.isEmpty()) {
+            source.sendFailure(Component.literal("No disc called \"" + input.trim() + "\"."));
+            return 0;
+        }
+        MinecraftServer server = source.getServer();
+        DiscBlacklist data = DiscBlacklist.get(server);
+        double[] odds = data.odds(all, server.getGameRules().getBoolean(DiscBlacklist.RULE),
+                server.getGameRules().getBoolean(DiscBlacklist.SIMPLE));
+        // The secret disc is rolled first, so every other disc gets the rest.
+        double rest = 1 - data.getSecretPercent() / 100;
+        for (Item item : found) {
+            double percent = odds[all.indexOf(item)] * 100 * rest;
+            say(source, DiscNames.label(item, all) + ": " + format(Math.round(percent * 10000) / 10000.0) + "% per use"
+                    + (data.isModDisabled(DiscBlacklist.modId(item)) ? " (its mod is disabled)" : "")
+                    + (data.contains(item) ? " [blacklisted]" : ""));
+        }
+        return 1;
+    }
+
+    private static int help(CommandSourceStack source) {
+        String[] lines = {
+                "== Music Disc Changer ==",
+                "Right-click a Disc Swapper to get a random disc. Crafting one blacklists the disc used.",
+                "/disc blacklist | whitelist - show lists (click mods to open them)",
+                "/disc blacklist <names> - move discs, e.g. cat, strad. End with ' :stay' to lock, ' :flow' to unlock",
+                "/disc whitelist 5 - give every whitelisted disc 5%. Also works on blacklist; 0 excludes",
+                "/disc <name> <percent|clear> - one disc's chance. /disc clear - all chances",
+                "/disc mod [<mod> <percent|clear|enable|disable>] - per-mod chance or on/off",
+                "/disc odds <name> - the chance of getting a disc",
+                "/disc reset | simple - reset settings (simple = blacklisted discs less likely)",
+                "/disc export [names] [file], /disc import <file> [static] - files in config/discchanger/lists",
+                "/disc undo - undo the last bulk change. /disc permissions [operators|everyone]",
+                "/disc random [all] - operators only"};
+        for (String line : lines) say(source, line);
+        return 1;
+    }
+
+    private static int undo(CommandSourceStack source) {
+        if (!allowed(source)) return 0;
+        if (!DiscBlacklist.get(source.getServer()).undo(source.getServer())) {
+            source.sendFailure(Component.literal("Nothing to undo yet."));
+            return 0;
+        }
+        return say(source, "Disc settings restored from the backup. Use /disc undo again to redo.");
+    }
+
+    private static int showPermissions(CommandSourceStack source) {
+        boolean opsOnly = source.getServer().getGameRules().getBoolean(DiscBlacklist.OP_ONLY);
+        return say(source, "Disc settings can be changed by " + (opsOnly ? "operators only." : "everyone."));
+    }
+
+    private static int setPermissions(CommandSourceStack source, boolean opsOnly) {
+        source.getServer().getGameRules().getRule(DiscBlacklist.OP_ONLY).set(opsOnly, source.getServer());
+        return showPermissions(source);
     }
 
     private static void addFileCommands(LiteralArgumentBuilder<CommandSourceStack> command) {
@@ -121,7 +231,7 @@ public final class DiscCommands {
         return offset.buildFuture();
     }
 
-    /** Plain "/discmod": every mod with discs. Clicking one starts the command. */
+    /** Plain "/disc mod": every mod with discs. Clicking one starts the command. */
     private static int listMods(CommandSourceStack source) {
         say(source, "Mods with discs (click one, then add a percent, clear, enable or disable):");
         DiscBlacklist data = DiscBlacklist.get(source.getServer());
@@ -130,18 +240,19 @@ public final class DiscCommands {
             String state = (data.isModDisabled(id) ? " [disabled]" : "")
                     + (chance == null ? "" : " [" + format(chance) + "%]");
             Component line = Component.literal(id).withStyle(style -> style.withColor(ChatFormatting.AQUA)
-                            .withClickEvent(new ClickEvent(ClickEvent.Action.SUGGEST_COMMAND, "/discmod " + id + " ")))
+                            .withClickEvent(new ClickEvent(ClickEvent.Action.SUGGEST_COMMAND, "/disc mod " + id + " ")))
                     .append(Component.literal(" - " + name + state).withStyle(ChatFormatting.GRAY));
             source.sendSuccess(() -> line, false);
         });
         return 1;
     }
 
-    /** "/discmod <mod> <percent | clear | enable | disable>". */
+    /** "/disc mod <mod> <percent | clear | enable | disable>". */
     private static int modSetting(CommandSourceStack source, String input) {
+        if (!allowed(source)) return 0;
         Matcher match = CHANCE.matcher(input.trim());
         if (!match.matches()) {
-            source.sendFailure(Component.literal("Use /discmod <mod> <percent, clear, enable or disable>."));
+            source.sendFailure(Component.literal("Use /disc mod <mod> <percent, clear, enable or disable>."));
             return 0;
         }
         String action = match.group(2).toLowerCase(Locale.ROOT);
@@ -208,7 +319,7 @@ public final class DiscCommands {
                 .filter(item -> ignoreLists || !data.contains(item))
                 .toList();
         if (choices.isEmpty()) {
-            source.sendFailure(Component.literal("No discs available. Try /discrandom all."));
+            source.sendFailure(Component.literal("No discs available. Try /disc random all."));
             return 0;
         }
         Item item = choices.get(player.getRandom().nextInt(choices.size()));
@@ -218,6 +329,7 @@ public final class DiscCommands {
     }
 
     private static int handle(CommandSourceStack source, String input, boolean toBlacklist) {
+        if (!allowed(source)) return 0;
         String text = input.trim();
         DiscBlacklist data = DiscBlacklist.get(source.getServer());
 
@@ -290,12 +402,15 @@ public final class DiscCommands {
     }
 
     private static int clear(CommandSourceStack source) {
+        if (!allowed(source)) return 0;
+        DiscBlacklist.get(source.getServer()).backup(source.getServer());
         DiscBlacklist.get(source.getServer()).clear();
         customized(source);
-        return say(source, "Disc blacklist and all locks cleared.");
+        return say(source, "Disc blacklist and all locks cleared. /disc undo brings them back.");
     }
 
     private static int toggle(CommandSourceStack source, boolean on) {
+        if (!allowed(source)) return 0;
         MinecraftServer server = source.getServer();
         server.getGameRules().getRule(DiscBlacklist.RULE).set(on, server);
         customized(source);
@@ -309,16 +424,20 @@ public final class DiscCommands {
     }
 
     private static int reset(CommandSourceStack source, boolean simple) {
+        if (!allowed(source)) return 0;
+        DiscBlacklist.get(source.getServer()).backup(source.getServer());
         MinecraftServer server = source.getServer();
         DiscBlacklist data = DiscBlacklist.get(server);
         data.resetAll();
         server.getGameRules().getRule(DiscBlacklist.RULE).set(true, server);
         server.getGameRules().getRule(DiscBlacklist.SIMPLE).set(simple, server);
-        return say(source, "Disc settings reset. Simple mode " + (simple ? "on." : "off."));
+        return say(source, "Disc settings reset. Simple mode " + (simple ? "on." : "off.") + " /disc undo reverts.");
     }
 
     /** Gives every disc currently on one list its own percentage. */
     private static int listChance(CommandSourceStack source, boolean blacklist, double percent) {
+        if (!allowed(source)) return 0;
+        DiscBlacklist.get(source.getServer()).backup(source.getServer());
         DiscBlacklist data = DiscBlacklist.get(source.getServer());
         int count = 0;
         for (Item item : DiscPool.all()) {
@@ -334,13 +453,16 @@ public final class DiscCommands {
     }
 
     private static int clearChances(CommandSourceStack source) {
+        if (!allowed(source)) return 0;
+        DiscBlacklist.get(source.getServer()).backup(source.getServer());
         DiscBlacklist.get(source.getServer()).clearOverrides();
         customized(source);
-        return say(source, "All disc percentages are back to default.");
+        return say(source, "All disc percentages are back to default. /disc undo reverts.");
     }
 
     /** "/disc cat, strad 5" or "/disc cat clear". */
     private static int discChance(CommandSourceStack source, String input) {
+        if (!allowed(source)) return 0;
         Matcher match = CHANCE.matcher(input.trim());
         if (!match.matches()) {
             source.sendFailure(Component.literal("Use /disc <name> <percent or clear>."));

@@ -81,6 +81,7 @@ public class DiscChangerMod {
         ModLoadingContext.get().registerConfig(ModConfig.Type.COMMON, DiscConfig.SPEC);
         DiscBlacklist.registerGameRules();
         MinecraftForge.EVENT_BUS.addListener(DiscCommands::register);
+        MinecraftForge.EVENT_BUS.addListener(DiscCommands::redirectOldNames);
         MinecraftForge.EVENT_BUS.addListener(DiscBlacklist::onServerStarted);
         bus.addListener(this::registerIngredient);
         TABS.register(bus);

@@ -7,6 +7,10 @@ public final class DiscConfig {
     public static final ForgeConfigSpec.BooleanValue ENABLED_BY_DEFAULT;
     public static final ForgeConfigSpec.BooleanValue SIMPLE_BY_DEFAULT;
 
+    public static final ForgeConfigSpec.BooleanValue OP_ONLY_BY_DEFAULT;
+
+    public static final ForgeConfigSpec.ConfigValue<String> APRIL_FOOLS_URL;
+
     static {
         ForgeConfigSpec.Builder builder = new ForgeConfigSpec.Builder();
         ENABLED_BY_DEFAULT = builder
@@ -19,6 +23,13 @@ public final class DiscConfig {
                         "Turns off in a world once disc settings are changed by command.",
                         "Applied the first time a world is loaded with this mod.")
                 .define("simpleModeByDefault", true);
+        OP_ONLY_BY_DEFAULT = builder
+                .comment("Whether only operators may change disc settings. Everyone can still view them.",
+                        "Applied the first time a world is loaded with this mod.")
+                .define("operatorOnlyByDefault", false);
+        APRIL_FOOLS_URL = builder
+                .comment("Link opened by the Rickroll Disc on April 1st (autoplay is added).")
+                .define("aprilFoolsLink", "https://www.youtube.com/watch?v=wpV-gGA4PSk");
         SPEC = builder.build();
     }
 

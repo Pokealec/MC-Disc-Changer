@@ -22,6 +22,7 @@ import java.util.TreeSet;
 public class DiscBlacklist extends SavedData {
     public static GameRules.Key<GameRules.BooleanValue> RULE;
     public static GameRules.Key<GameRules.BooleanValue> SIMPLE;
+    public static GameRules.Key<GameRules.BooleanValue> OP_ONLY;
     public static final double DEFAULT_SECRET_PERCENT = 0.005;
     /** Relative weight of a blacklisted disc in simple mode (whitelisted = 1). */
     private static final double SIMPLE_WEIGHT = 0.25;
@@ -35,12 +36,16 @@ public class DiscBlacklist extends SavedData {
     private final Map<String, Double> modChances = new TreeMap<>();
     private final Set<String> disabledMods = new TreeSet<>();
     private boolean initialized = false;
+    /** The settings from just before the last bulk change, or null. */
+    private CompoundTag backup;
 
     public static void registerGameRules() {
         RULE = GameRules.register("discBlacklist", GameRules.Category.MISC,
                 GameRules.BooleanValue.create(true));
         SIMPLE = GameRules.register("discSimpleMode", GameRules.Category.MISC,
                 GameRules.BooleanValue.create(true));
+        OP_ONLY = GameRules.register("discOpOnlyChanges", GameRules.Category.MISC,
+                GameRules.BooleanValue.create(false));
     }
 
     public static void onServerStarted(ServerStartedEvent event) {
@@ -49,6 +54,7 @@ public class DiscBlacklist extends SavedData {
         if (data.initialized) return;
         if (!DiscConfig.ENABLED_BY_DEFAULT.get()) server.getGameRules().getRule(RULE).set(false, server);
         if (!DiscConfig.SIMPLE_BY_DEFAULT.get()) server.getGameRules().getRule(SIMPLE).set(false, server);
+        if (DiscConfig.OP_ONLY_BY_DEFAULT.get()) server.getGameRules().getRule(OP_ONLY).set(true, server);
         data.initialized = true;
         data.setDirty();
     }
@@ -60,23 +66,41 @@ public class DiscBlacklist extends SavedData {
 
     private static DiscBlacklist load(CompoundTag tag) {
         DiscBlacklist data = new DiscBlacklist();
-        ListTag list = tag.getList("Discs", Tag.TAG_STRING);
-        for (int i = 0; i < list.size(); i++) data.discs.add(list.getString(i));
-        ListTag locks = tag.getList("Locked", Tag.TAG_STRING);
-        for (int i = 0; i < locks.size(); i++) data.locked.add(locks.getString(i));
-        CompoundTag chances = tag.getCompound("Overrides");
-        for (String key : chances.getAllKeys()) data.overrides.put(key, chances.getDouble(key));
-        if (tag.contains("SecretPercent")) data.secretPercent = tag.getDouble("SecretPercent");
-        CompoundTag mods = tag.getCompound("ModChances");
-        for (String key : mods.getAllKeys()) data.modChances.put(key, mods.getDouble(key));
-        ListTag disabled = tag.getList("DisabledMods", Tag.TAG_STRING);
-        for (int i = 0; i < disabled.size(); i++) data.disabledMods.add(disabled.getString(i));
-        data.initialized = tag.getBoolean("Initialized");
+        data.read(tag);
+        if (tag.contains("Backup")) data.backup = tag.getCompound("Backup");
         return data;
+    }
+
+    /** Replaces all settings with the ones in the tag. */
+    private void read(CompoundTag tag) {
+        discs.clear();
+        locked.clear();
+        overrides.clear();
+        modChances.clear();
+        disabledMods.clear();
+        secretPercent = DEFAULT_SECRET_PERCENT;
+        ListTag list = tag.getList("Discs", Tag.TAG_STRING);
+        for (int i = 0; i < list.size(); i++) discs.add(list.getString(i));
+        ListTag locks = tag.getList("Locked", Tag.TAG_STRING);
+        for (int i = 0; i < locks.size(); i++) locked.add(locks.getString(i));
+        CompoundTag chances = tag.getCompound("Overrides");
+        for (String key : chances.getAllKeys()) overrides.put(key, chances.getDouble(key));
+        if (tag.contains("SecretPercent")) secretPercent = tag.getDouble("SecretPercent");
+        CompoundTag mods = tag.getCompound("ModChances");
+        for (String key : mods.getAllKeys()) modChances.put(key, mods.getDouble(key));
+        ListTag disabled = tag.getList("DisabledMods", Tag.TAG_STRING);
+        for (int i = 0; i < disabled.size(); i++) disabledMods.add(disabled.getString(i));
+        initialized = tag.getBoolean("Initialized");
     }
 
     @Override
     public CompoundTag save(CompoundTag tag) {
+        write(tag);
+        if (backup != null) tag.put("Backup", backup);
+        return tag;
+    }
+
+    private CompoundTag write(CompoundTag tag) {
         ListTag list = new ListTag();
         for (String id : discs) list.add(StringTag.valueOf(id));
         tag.put("Discs", list);
@@ -95,6 +119,31 @@ public class DiscBlacklist extends SavedData {
         tag.put("DisabledMods", disabled);
         tag.putBoolean("Initialized", initialized);
         return tag;
+    }
+
+    private CompoundTag snapshot(MinecraftServer server) {
+        CompoundTag tag = write(new CompoundTag());
+        tag.putBoolean("Rule", server.getGameRules().getBoolean(RULE));
+        tag.putBoolean("Simple", server.getGameRules().getBoolean(SIMPLE));
+        return tag;
+    }
+
+    /** Remembers the current settings so that undo can bring them back. */
+    public void backup(MinecraftServer server) {
+        backup = snapshot(server);
+        setDirty();
+    }
+
+    /** Swaps the current settings with the backup, so a second undo redoes. */
+    public boolean undo(MinecraftServer server) {
+        if (backup == null) return false;
+        CompoundTag current = snapshot(server);
+        read(backup);
+        server.getGameRules().getRule(RULE).set(backup.getBoolean("Rule"), server);
+        server.getGameRules().getRule(SIMPLE).set(backup.getBoolean("Simple"), server);
+        backup = current;
+        setDirty();
+        return true;
     }
 
     private static String id(Item item) {

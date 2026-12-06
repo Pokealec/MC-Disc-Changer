@@ -8,16 +8,19 @@ import net.minecraftforge.common.crafting.AbstractIngredient;
 import net.minecraftforge.common.crafting.IIngredientSerializer;
 import org.jetbrains.annotations.Nullable;
 
-/** Recipe ingredient that accepts anything DiscPool considers a disc. */
+import java.util.stream.Stream;
+
+/** Recipe ingredient: anything DiscPool considers a disc, plus the secret disc. */
 public class AnyDiscIngredient extends AbstractIngredient {
     @Override
     public boolean test(@Nullable ItemStack stack) {
-        return stack != null && DiscPool.isDisc(stack);
+        return stack != null && (DiscPool.isDisc(stack) || stack.is(DiscChangerMod.RICKROLL.get()));
     }
 
     @Override
     public ItemStack[] getItems() {
-        return DiscPool.all().stream().map(ItemStack::new).toArray(ItemStack[]::new);
+        return Stream.concat(DiscPool.all().stream(), Stream.of(DiscChangerMod.RICKROLL.get()))
+                .map(ItemStack::new).toArray(ItemStack[]::new);
     }
 
     @Override

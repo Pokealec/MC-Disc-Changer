@@ -37,6 +37,7 @@ public final class DiscFiles {
     }
 
     public static int export(CommandSourceStack source, String name, boolean namesOnly) {
+        if (!DiscCommands.allowed(source)) return 0;
         MinecraftServer server = source.getServer();
         DiscBlacklist data = DiscBlacklist.get(server);
         List<Item> all = DiscPool.all();
@@ -92,6 +93,7 @@ public final class DiscFiles {
 
     /** Reads the whole file first, so a bad line changes nothing. */
     public static int load(CommandSourceStack source, String name, boolean makeStatic) {
+        if (!DiscCommands.allowed(source)) return 0;
         Map<String, String> settings = new LinkedHashMap<>();
         Map<String, ModLine> modLines = new LinkedHashMap<>();
         Map<String, DiscLine> discLines = new LinkedHashMap<>();
@@ -151,6 +153,7 @@ public final class DiscFiles {
         MinecraftServer server = source.getServer();
         DiscBlacklist data = DiscBlacklist.get(server);
         // Everything previous is replaced. Discs not in the file end up whitelisted.
+        data.backup(server);
         data.resetAll();
         modLines.forEach((mod, entry) -> {
             data.setModDisabled(mod, entry.disabled());
@@ -172,7 +175,7 @@ public final class DiscFiles {
         server.getGameRules().getRule(DiscBlacklist.SIMPLE)
                 .set("true".equals(settings.get("simple")), server);
         return say(source, "Imported " + applied + " disc(s)" + (makeStatic ? " as static" : "")
-                + ", skipped " + (discLines.size() - applied) + " not found.");
+                + ", skipped " + (discLines.size() - applied) + " not found. /disc undo reverts.");
     }
 
     private static Double percent(String text) {

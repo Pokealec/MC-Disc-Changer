@@ -29,7 +29,7 @@ public class DiscSwapperItem extends Item {
         Item disc = secret ? DiscChangerMod.RICKROLL.get() : pick(DiscPool.all(), level, level.random);
         if (disc == null) {
             player.displayClientMessage(Component.literal(
-                    "No discs available. Use /discblacklist clear to reset."), true);
+                    "No discs available. Use /disc blacklist clear to reset."), true);
             return InteractionResultHolder.fail(held);
         }
 
