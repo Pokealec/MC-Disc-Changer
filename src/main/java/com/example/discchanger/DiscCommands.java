@@ -11,11 +11,14 @@ import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.HoverEvent;
+import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraftforge.event.CommandEvent;
+import net.minecraftforge.network.PacketDistributor;
 import net.minecraftforge.event.RegisterCommandsEvent;
 
 import java.math.BigDecimal;
@@ -60,6 +63,8 @@ public final class DiscCommands {
                         .executes(c -> random(c.getSource(), false))
                         .then(Commands.literal("all").executes(c -> random(c.getSource(), true))))
                 .then(Commands.literal("clear").executes(c -> clearChances(c.getSource())))
+                .then(Commands.literal("clearodds").executes(c -> clearChances(c.getSource())))
+                .then(Commands.literal("gui").executes(c -> gui(c.getSource())))
                 .then(Commands.literal("help").executes(c -> help(c.getSource())))
                 .then(Commands.literal("odds")
                         .then(Commands.argument("disc", StringArgumentType.greedyString())
@@ -108,6 +113,13 @@ public final class DiscCommands {
         return false;
     }
 
+    /** Opens the settings screen on the player's client. */
+    private static int gui(CommandSourceStack source) throws CommandSyntaxException {
+        ServerPlayer player = source.getPlayerOrException();
+        DiscNetwork.CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), OpenScreenMessage.create(source));
+        return 1;
+    }
+
     private static CompletableFuture<Suggestions> suggestDiscs(SuggestionsBuilder builder) {
         String typed = builder.getRemaining().toLowerCase(Locale.ROOT);
         List<Item> all = DiscPool.all();
@@ -142,20 +154,33 @@ public final class DiscCommands {
     }
 
     private static int help(CommandSourceStack source) {
-        String[] lines = {
-                "== Music Disc Changer ==",
-                "Right-click a Disc Swapper to get a random disc. Crafting one blacklists the disc used.",
-                "/disc blacklist | whitelist - show lists (click mods to open them)",
-                "/disc blacklist <names> - move discs, e.g. cat, strad. End with ' :stay' to lock, ' :flow' to unlock",
-                "/disc whitelist 5 - give every whitelisted disc 5%. Also works on blacklist; 0 excludes",
-                "/disc <name> <percent|clear> - one disc's chance. /disc clear - all chances",
-                "/disc mod [<mod> <percent|clear|enable|disable>] - per-mod chance or on/off",
-                "/disc odds <name> - the chance of getting a disc",
-                "/disc reset | simple - reset settings (simple = blacklisted discs less likely)",
-                "/disc export [names] [file], /disc import <file> [static] - files in config/discchanger/lists",
-                "/disc undo - undo the last bulk change. /disc permissions [operators|everyone]",
-                "/disc random [all] - operators only"};
-        for (String line : lines) say(source, line);
+        say(source, "== Music Disc Changer == (click a command to start typing it)");
+        say(source, "Right-click a Disc Swapper to get a random disc. Crafting one blacklists the disc used.");
+        String[][] lines = {
+                {"/disc blacklist", "", "show the blacklist (click mods to open them)"},
+                {"/disc whitelist", "", "show the whitelist"},
+                {"/disc blacklist ", "<names>", "move discs, e.g. cat, strad. End with ' :stay' to lock, ' :flow' to unlock"},
+                {"/disc whitelist ", "5", "give every whitelisted disc 5%. Also works on blacklist; 0 excludes"},
+                {"/disc ", "<name> <percent|clear>", "one disc's chance"},
+                {"/disc clear", "", "clear all disc percentages, not the lists (same as /disc clearodds)"},
+                {"/disc gui", "", "open the settings screen (a key can be set in Controls)"},
+                {"/disc mod ", "<mod> <percent|clear|enable|disable>", "per-mod chance or on/off"},
+                {"/disc odds ", "<name>", "the chance of getting a disc"},
+                {"/disc reset", "", "reset everything. /disc simple: blacklisted discs less likely"},
+                {"/disc export ", "[names] [file]", "save settings to config/discchanger/lists"},
+                {"/disc import ", "<file> [static]", "load a saved file"},
+                {"/disc undo", "", "undo the last bulk change (again to redo)"},
+                {"/disc permissions ", "[operators|everyone]", "who may change settings"},
+                {"/disc random", "", "operators only. Add 'all' to ignore lists"}};
+        for (String[] line : lines) {
+            String command = line[0];
+            MutableComponent text = Component.literal(command + line[1]).withStyle(style -> style
+                    .withColor(ChatFormatting.AQUA)
+                    .withClickEvent(new ClickEvent(ClickEvent.Action.SUGGEST_COMMAND, command))
+                    .withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT, Component.literal("Click to type this"))));
+            text.append(Component.literal(" - " + line[2]).withStyle(ChatFormatting.GRAY));
+            source.sendSuccess(() -> text, false);
+        }
         return 1;
     }
 

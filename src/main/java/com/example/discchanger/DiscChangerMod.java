@@ -11,7 +11,9 @@ import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.crafting.RecipeSerializer;
+import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.common.MinecraftForge;
+import net.minecraftforge.fml.DistExecutor;
 import net.minecraftforge.common.crafting.CraftingHelper;
 import net.minecraftforge.fml.ModLoadingContext;
 import net.minecraftforge.fml.config.ModConfig;
@@ -83,7 +85,9 @@ public class DiscChangerMod {
         MinecraftForge.EVENT_BUS.addListener(DiscCommands::register);
         MinecraftForge.EVENT_BUS.addListener(DiscCommands::redirectOldNames);
         MinecraftForge.EVENT_BUS.addListener(DiscBlacklist::onServerStarted);
+        DiscNetwork.register();
         bus.addListener(this::registerIngredient);
+        DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> ClientHooks::init);
         TABS.register(bus);
         LOOT_MODIFIERS.register(bus);
     }

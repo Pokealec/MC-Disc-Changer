@@ -6,5 +6,7 @@
   "gamerule.discSimpleMode.description": "Used discs are less likely instead of never rolled. Recommended if you don't want to worry about discs too much.",
   "item.discchanger.rickroll.desc": "Secret Disc",
   "itemGroup.discchanger": "Music Disc Changer",
-  "gamerule.discOpOnlyChanges": "Only operators change disc settings"
+  "gamerule.discOpOnlyChanges": "Only operators change disc settings",
+  "key.discchanger.gui": "Open Disc Settings",
+  "key.categories.discchanger": "Music Disc Changer"
 }
