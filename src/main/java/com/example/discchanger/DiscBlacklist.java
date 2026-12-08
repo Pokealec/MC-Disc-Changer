@@ -135,6 +135,29 @@ public class DiscBlacklist extends SavedData {
         setDirty();
     }
 
+    /** Unlocks every disc. Returns how many were locked. */
+    public int unlockAll() {
+        int count = locked.size();
+        locked.clear();
+        setDirty();
+        return count;
+    }
+
+    /** Returns false if the disc was not locked. */
+    public boolean unlock(Item item) {
+        boolean was = locked.remove(id(item));
+        if (was) setDirty();
+        return was;
+    }
+
+    public int blacklistedCount() {
+        return discs.size();
+    }
+
+    public int lockedCount() {
+        return locked.size();
+    }
+
     public boolean hasBackup() {
         return backup != null;
     }

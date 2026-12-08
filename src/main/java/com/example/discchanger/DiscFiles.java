@@ -56,6 +56,8 @@ public final class DiscFiles {
         Map<String, List<Item>> mods = byMod(all);
         List<String> out = new ArrayList<>();
         if (namesOnly) {
+            out.add("# Disc names by mod. Reference only: this file can't be imported.");
+            out.add("");
             mods.values().forEach(items -> {
                 out.add("== " + DiscNames.modName(items.get(0)) + " ==");
                 items.stream().map(DiscNames::shortName).sorted().forEach(out::add);
@@ -114,6 +116,10 @@ public final class DiscFiles {
             lines = Files.readAllLines(path(name), StandardCharsets.UTF_8);
         } catch (IOException e) {
             return fail(source, "Could not read config/discchanger/lists/" + name + ".txt");
+        }
+        if (lines.stream().anyMatch(text -> text.trim().startsWith("=="))) {
+            return fail(source, "That file is a names-only export, a reference list that can't be imported."
+                    + " Use a settings export instead.");
         }
         String section = "";
         for (int number = 1; number <= lines.size(); number++) {

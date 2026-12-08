@@ -131,8 +131,8 @@ final class DiscScreen extends Screen {
         secret.active = data.canChange;
 
         int gap = 4;
-        int buttonWidth = Math.max(40, Math.min(90, (width - 2 * LEFT - 5 * gap) / 6));
-        int x = (width - (6 * buttonWidth + 5 * gap)) / 2;
+        int buttonWidth = Math.max(40, Math.min(90, (width - 2 * LEFT - 6 * gap) / 7));
+        int x = (width - (7 * buttonWidth + 6 * gap)) / 2;
         int bottom = height - 26;
         Button undo = addRenderableWidget(Button.builder(Component.literal("Undo"), b -> send("disc undo"))
                 .bounds(x, bottom, buttonWidth, 20).build());
@@ -142,11 +142,13 @@ final class DiscScreen extends Screen {
                 .bounds(x + 2 * (buttonWidth + gap), bottom, buttonWidth, 20).build());
         Button simple = addRenderableWidget(Button.builder(Component.literal("Reset simple"), b -> confirmReset(true))
                 .bounds(x + 3 * (buttonWidth + gap), bottom, buttonWidth, 20).build());
-        undo.active = chances.active = reset.active = simple.active = data.canChange;
-        addRenderableWidget(Button.builder(Component.literal("Files..."), b -> minecraft.setScreen(new FilesScreen(this)))
+        Button unlock = addRenderableWidget(Button.builder(Component.literal("Unlock all"), b -> send("disc unlock"))
                 .bounds(x + 4 * (buttonWidth + gap), bottom, buttonWidth, 20).build());
-        addRenderableWidget(Button.builder(Component.literal("Done"), b -> onClose())
+        undo.active = chances.active = reset.active = simple.active = unlock.active = data.canChange;
+        addRenderableWidget(Button.builder(Component.literal("Files..."), b -> minecraft.setScreen(new FilesScreen(this)))
                 .bounds(x + 5 * (buttonWidth + gap), bottom, buttonWidth, 20).build());
+        addRenderableWidget(Button.builder(Component.literal("Done"), b -> onClose())
+                .bounds(x + 6 * (buttonWidth + gap), bottom, buttonWidth, 20).build());
 
         search.setValue(oldSearch);
         rebuild();
@@ -291,9 +293,16 @@ final class DiscScreen extends Screen {
             x = add(cells, x, 36, "All B", 0xFF5555,
                     "Blacklist every disc of this mod. Locked discs stay.",
                     (cell, y) -> send("disc mod " + mod.id() + " blacklist"));
-            add(cells, x, 36, "All W", 0x55FF55,
+            x = add(cells, x, 36, "All W", 0x55FF55,
                     "Whitelist every disc of this mod. Locked discs stay.",
                     (cell, y) -> send("disc mod " + mod.id() + " whitelist"));
+            long lockedCount = discsByMod.getOrDefault(mod.id(), List.of()).stream()
+                    .filter(OpenScreenMessage.Disc::locked).count();
+            if (lockedCount > 0) {
+                add(cells, x, 44, "Unlock", 0xFFFFFF,
+                        "Unlock the " + lockedCount + " locked disc(s) of this mod.",
+                        (cell, y) -> send("disc mod " + mod.id() + " unlock"));
+            }
         } else {
             OpenScreenMessage.Disc disc = row.disc();
             String id = disc.id().toString();
