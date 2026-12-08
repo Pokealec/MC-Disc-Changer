@@ -50,7 +50,7 @@ public final class DiscListView {
         String title = blacklist ? "Disc Blacklist" : "Disc Whitelist";
         double secret = DiscBlacklist.get(source.getServer()).getSecretPercent();
         if (secret != DiscBlacklist.DEFAULT_SECRET_PERCENT) {
-            send(source, Component.literal("Rickroll Disc chance is " + BigDecimal.valueOf(secret)
+            send(source, Component.literal("Secret disc chance is " + BigDecimal.valueOf(secret)
                             .stripTrailingZeros().toPlainString() + "%, not the default. ")
                     .withStyle(ChatFormatting.RED)
                     .append(link("[reset]", "/disc rickroll clear", "Restore the default chance", ChatFormatting.AQUA)));

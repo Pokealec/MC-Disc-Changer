@@ -61,6 +61,10 @@ final class DiscScreen extends Screen {
         load(data);
     }
 
+    OpenScreenMessage data() {
+        return data;
+    }
+
     private void setStatus(String text, boolean isError) {
         status = text;
         statusError = isError;
@@ -121,14 +125,14 @@ final class DiscScreen extends Screen {
                 .bounds(LEFT + 106, y, 120, 20).build());
         changes.active = data.isOp;
         Button secret = addRenderableWidget(Button.builder(
-                Component.literal("Rickroll Disc: " + percent(data.secret)), button ->
+                Component.literal("Secret disc: " + percent(data.secret)), button ->
                         startEdit("secret", button.getX(), button.getY() + 1, button.getWidth(), data.secret))
                 .bounds(LEFT + 232, y, 150, 20).build());
         secret.active = data.canChange;
 
         int gap = 4;
-        int buttonWidth = Math.max(40, Math.min(90, (width - 2 * LEFT - 4 * gap) / 5));
-        int x = (width - (5 * buttonWidth + 4 * gap)) / 2;
+        int buttonWidth = Math.max(40, Math.min(90, (width - 2 * LEFT - 5 * gap) / 6));
+        int x = (width - (6 * buttonWidth + 5 * gap)) / 2;
         int bottom = height - 26;
         Button undo = addRenderableWidget(Button.builder(Component.literal("Undo"), b -> send("disc undo"))
                 .bounds(x, bottom, buttonWidth, 20).build());
@@ -139,8 +143,10 @@ final class DiscScreen extends Screen {
         Button simple = addRenderableWidget(Button.builder(Component.literal("Reset simple"), b -> confirmReset(true))
                 .bounds(x + 3 * (buttonWidth + gap), bottom, buttonWidth, 20).build());
         undo.active = chances.active = reset.active = simple.active = data.canChange;
-        addRenderableWidget(Button.builder(Component.literal("Done"), b -> onClose())
+        addRenderableWidget(Button.builder(Component.literal("Files..."), b -> minecraft.setScreen(new FilesScreen(this)))
                 .bounds(x + 4 * (buttonWidth + gap), bottom, buttonWidth, 20).build());
+        addRenderableWidget(Button.builder(Component.literal("Done"), b -> onClose())
+                .bounds(x + 5 * (buttonWidth + gap), bottom, buttonWidth, 20).build());
 
         search.setValue(oldSearch);
         rebuild();
@@ -361,7 +367,13 @@ final class DiscScreen extends Screen {
                 }
             }
         }
-        return super.mouseClicked(x, y, button);
+        boolean handled = super.mouseClicked(x, y, button);
+        // Clicking a button gives it focus, so give it back to the box that button just opened.
+        if (editing != null) {
+            setFocused(chanceBox);
+            chanceBox.setFocused(true);
+        }
+        return handled;
     }
 
     @Override
@@ -469,11 +481,22 @@ final class DiscScreen extends Screen {
         } else {
             x = cells.get(cells.size() - 1).x() - 8;
         }
+        x = right(graphics, effectiveSummary(mod), 0x88CCCC, x, y);
         if (row.black() > 0) x = right(graphics, "B " + row.black(), 0xFF5555, x, y);
         if (row.white() > 0) x = right(graphics, "W " + row.white(), 0x55FF55, x, y);
         if (cells.isEmpty() && mod.disabled()) x = right(graphics, "disabled", 0xFF5555, x, y);
         graphics.drawString(font, font.plainSubstrByWidth(mod.name(), Math.max(20, x - (LEFT + 38))),
                 LEFT + 38, y + 7, mod.disabled() ? 0xAA5555 : 0xFFFF55);
+    }
+
+    /** The real chance per disc of a mod: one number if they are all equal, otherwise "mixed". */
+    private String effectiveSummary(OpenScreenMessage.Mod mod) {
+        if (mod.disabled()) return "0% now";
+        Set<String> values = new HashSet<>();
+        for (OpenScreenMessage.Disc disc : discsByMod.getOrDefault(mod.id(), List.of())) {
+            values.add(percent(disc.effective()));
+        }
+        return values.size() == 1 ? values.iterator().next() + " now" : "mixed now";
     }
 
     private void drawDisc(GuiGraphics graphics, OpenScreenMessage.Disc disc, int y, List<Cell> cells) {

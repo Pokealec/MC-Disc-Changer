@@ -29,6 +29,7 @@ final class ClientHooks {
     static void open(OpenScreenMessage message) {
         Minecraft minecraft = Minecraft.getInstance();
         if (minecraft.screen instanceof DiscScreen screen) screen.update(message);
+        else if (minecraft.screen instanceof FilesScreen files) files.update(message);
         else minecraft.setScreen(new DiscScreen(message));
     }
 

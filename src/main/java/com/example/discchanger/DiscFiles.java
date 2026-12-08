@@ -30,6 +30,18 @@ public final class DiscFiles {
         return FMLPaths.CONFIGDIR.get().resolve("discchanger").resolve("lists").resolve(name + ".txt");
     }
 
+    /** Names (without .txt) of the files in the lists folder. */
+    public static List<String> list() {
+        try (java.util.stream.Stream<Path> stream = Files.list(path("x").getParent())) {
+            return stream.map(file -> file.getFileName().toString())
+                    .filter(name -> name.endsWith(".txt"))
+                    .map(name -> name.substring(0, name.length() - 4))
+                    .sorted(String.CASE_INSENSITIVE_ORDER).toList();
+        } catch (IOException e) {
+            return List.of();
+        }
+    }
+
     private static Map<String, List<Item>> byMod(List<Item> all) {
         Map<String, List<Item>> mods = new TreeMap<>();
         for (Item item : all) mods.computeIfAbsent(DiscBlacklist.modId(item), key -> new ArrayList<>()).add(item);

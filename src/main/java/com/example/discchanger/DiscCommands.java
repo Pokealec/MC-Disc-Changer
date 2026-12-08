@@ -156,11 +156,11 @@ public final class DiscCommands {
                 {"/disc mod ", "<mod> <percent|clear|enable|disable|whitelist|blacklist>", "per-mod chance, on/off, or move all its discs"},
                 {"/disc odds ", "<name>", "the chance of getting a disc"},
                 {"/disc reset", "", "reset everything. /disc simple: blacklisted discs less likely"},
-                {"/disc export ", "[names] [file]", "save settings to config/discchanger/lists"},
-                {"/disc import ", "<file> [static]", "load a saved file"},
+                {"/disc export ", "[names] [file]", "save your settings to a file ('names' saves just a list of disc names)"},
+                {"/disc import ", "<file> [static]", "load a saved file, replacing all settings (add 'static' to lock its lists)"},
                 {"/disc undo", "", "undo the last bulk change (again to redo)"},
                 {"/disc permissions ", "[operators|everyone]", "who may change settings"},
-                {"/disc random", "", "operators only. Add 'all' to ignore lists"}};
+                {"/disc random", "", "operators only: give yourself a random disc ('all' includes the blacklist)"}};
         for (String[] line : lines) {
             String command = line[0];
             MutableComponent text = Component.literal(command + line[1]).withStyle(style -> style
@@ -175,11 +175,28 @@ public final class DiscCommands {
 
     private static int undo(CommandSourceStack source) {
         if (!allowed(source)) return 0;
-        if (!DiscBlacklist.get(source.getServer()).undo(source.getServer())) {
+        MinecraftServer server = source.getServer();
+        DiscBlacklist data = DiscBlacklist.get(server);
+        if (!data.hasBackup()) {
             source.sendFailure(Component.literal("Nothing to undo yet."));
             return 0;
         }
-        return say(source, "Disc settings restored from the backup. Use /disc undo again to redo.");
+        if (!data.backupDiffers(server)) {
+            source.sendFailure(Component.literal("Nothing to undo: the settings already match the last backup."));
+            return 0;
+        }
+        long time = data.undo(server);
+        return say(source, "Restored the settings from " + ago(time) + ". Undo again to go back.");
+    }
+
+    private static String ago(long time) {
+        if (time <= 0) return "an earlier time";
+        long minutes = Math.max(0, (System.currentTimeMillis() - time) / 60000);
+        if (minutes < 1) return "less than a minute ago";
+        if (minutes < 60) return minutes + (minutes == 1 ? " minute ago" : " minutes ago");
+        long hours = minutes / 60;
+        if (hours < 48) return hours + (hours == 1 ? " hour ago" : " hours ago");
+        return (hours / 24) + " days ago";
     }
 
     private static int showPermissions(CommandSourceStack source) {

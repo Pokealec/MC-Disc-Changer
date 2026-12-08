@@ -34,10 +34,12 @@ public final class OpenScreenMessage {
     /** What the last change said, and whether it was refused. Empty when nothing was changed. */
     public final String status;
     public final boolean error;
+    /** Saved settings files, by name. */
+    public final List<String> files;
 
     public OpenScreenMessage(boolean blacklistOn, boolean simple, boolean opOnly, boolean canChange,
                              boolean isOp, double secret, List<Mod> mods, List<Disc> discs,
-                             String status, boolean error) {
+                             String status, boolean error, List<String> files) {
         this.blacklistOn = blacklistOn;
         this.simple = simple;
         this.opOnly = opOnly;
@@ -48,6 +50,7 @@ public final class OpenScreenMessage {
         this.discs = discs;
         this.status = status;
         this.error = error;
+        this.files = files;
     }
 
     /** Builds the current state, as seen by whoever ran the command. */
@@ -82,7 +85,7 @@ public final class OpenScreenMessage {
             mods.add(new Mod(id, name, data.isModDisabled(id), chance == null ? -1 : chance));
         });
         return new OpenScreenMessage(on, simple, opOnly, source.hasPermission(2) || !opOnly,
-                source.hasPermission(2), data.getSecretPercent(), mods, discs, status, error);
+                source.hasPermission(2), data.getSecretPercent(), mods, discs, status, error, DiscFiles.list());
     }
 
     public void encode(FriendlyByteBuf buf) {
@@ -109,6 +112,8 @@ public final class OpenScreenMessage {
             buf.writeDouble(disc.chance());
             buf.writeDouble(disc.effective());
         }
+        buf.writeVarInt(files.size());
+        for (String file : files) buf.writeUtf(file);
         buf.writeUtf(status, 1000);
         buf.writeBoolean(error);
     }
@@ -131,9 +136,12 @@ public final class OpenScreenMessage {
             discs.add(new Disc(buf.readResourceLocation(), buf.readUtf(), buf.readUtf(), buf.readBoolean(),
                     buf.readBoolean(), buf.readDouble(), buf.readDouble()));
         }
+        int fileCount = buf.readVarInt();
+        List<String> files = new ArrayList<>();
+        for (int i = 0; i < fileCount; i++) files.add(buf.readUtf());
         String status = buf.readUtf(1000);
         boolean error = buf.readBoolean();
-        return new OpenScreenMessage(on, simple, opOnly, canChange, isOp, secret, mods, discs, status, error);
+        return new OpenScreenMessage(on, simple, opOnly, canChange, isOp, secret, mods, discs, status, error, files);
     }
 
     public void handle(Supplier<NetworkEvent.Context> context) {

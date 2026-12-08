@@ -131,19 +131,34 @@ public class DiscBlacklist extends SavedData {
     /** Remembers the current settings so that undo can bring them back. */
     public void backup(MinecraftServer server) {
         backup = snapshot(server);
+        backup.putLong("Time", System.currentTimeMillis());
         setDirty();
     }
 
-    /** Swaps the current settings with the backup, so a second undo redoes. */
-    public boolean undo(MinecraftServer server) {
+    public boolean hasBackup() {
+        return backup != null;
+    }
+
+    /** False if the backup is the same as the current settings, so undoing would change nothing. */
+    public boolean backupDiffers(MinecraftServer server) {
         if (backup == null) return false;
+        CompoundTag saved = backup.copy();
+        saved.remove("Time");
+        return !saved.equals(snapshot(server));
+    }
+
+    /** Swaps the current settings with the backup, so a second undo redoes. Returns when the backup was made (0 if unknown). */
+    public long undo(MinecraftServer server) {
+        if (backup == null) return 0;
+        long time = backup.getLong("Time");
         CompoundTag current = snapshot(server);
+        current.putLong("Time", System.currentTimeMillis());
         read(backup);
         server.getGameRules().getRule(RULE).set(backup.getBoolean("Rule"), server);
         server.getGameRules().getRule(SIMPLE).set(backup.getBoolean("Simple"), server);
         backup = current;
         setDirty();
-        return true;
+        return time;
     }
 
     private static String id(Item item) {
