@@ -27,7 +27,9 @@ final class ClientHooks {
     }
 
     static void open(OpenScreenMessage message) {
-        Minecraft.getInstance().setScreen(new DiscScreen(message));
+        Minecraft minecraft = Minecraft.getInstance();
+        if (minecraft.screen instanceof DiscScreen screen) screen.update(message);
+        else minecraft.setScreen(new DiscScreen(message));
     }
 
     private static void registerKeys(RegisterKeyMappingsEvent event) {

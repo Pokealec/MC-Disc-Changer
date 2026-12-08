@@ -33,13 +33,6 @@ import java.util.regex.Pattern;
 
 /** Everything lives under /disc. Works without cheats, except /disc random. */
 public final class DiscCommands {
-    private static final Map<String, String> OLD_NAMES = Map.ofEntries(
-            Map.entry("discblacklist", "disc blacklist"), Map.entry("discwhitelist", "disc whitelist"),
-            Map.entry("discmod", "disc mod"), Map.entry("discrandom", "disc random"),
-            Map.entry("disclists", "disc"), Map.entry("disclist", "disc"), Map.entry("discchange", "disc"),
-            Map.entry("discchanger", "disc"), Map.entry("discswap", "disc"), Map.entry("discswapper", "disc"),
-            Map.entry("discswitch", "disc"));
-    private static final String[] LIST_WORDS = {"list", "show", "display"};
 
     /** A space is required before the colon. */
     private static final Pattern ENDING = Pattern.compile(
@@ -62,7 +55,6 @@ public final class DiscCommands {
                         .requires(source -> source.hasPermission(2))
                         .executes(c -> random(c.getSource(), false))
                         .then(Commands.literal("all").executes(c -> random(c.getSource(), true))))
-                .then(Commands.literal("clear").executes(c -> clearChances(c.getSource())))
                 .then(Commands.literal("clearodds").executes(c -> clearChances(c.getSource())))
                 .then(Commands.literal("gui").executes(c -> gui(c.getSource())))
                 .then(Commands.literal("help").executes(c -> help(c.getSource())))
@@ -79,7 +71,7 @@ public final class DiscCommands {
                         .then(Commands.literal("everyone")
                                 .requires(source -> source.hasPermission(2))
                                 .executes(c -> setPermissions(c.getSource(), false))));
-        for (String word : new String[] {"reset", "default", "normal", "simple"}) {
+        for (String word : new String[] {"reset", "simple"}) {
             disc.then(Commands.literal(word).executes(c -> reset(c.getSource(), word.equals("simple"))));
         }
         addFileCommands(disc);
@@ -90,18 +82,15 @@ public final class DiscCommands {
     }
 
     /**
-     * Older command names still work, but are not registered, so only "/disc"
-     * is suggested. They are rewritten just before running.
+     * Older and extra spellings still work but are not registered, so only the standard
+     * commands are suggested. They are rewritten just before running.
      */
     public static void redirectOldNames(CommandEvent event) {
         CommandSourceStack source = event.getParseResults().getContext().getSource();
         String input = event.getParseResults().getReader().getString();
-        if (input.startsWith("/")) input = input.substring(1);
-        int space = input.indexOf(' ');
-        String name = space < 0 ? input : input.substring(0, space);
-        String replacement = OLD_NAMES.get(name);
-        if (replacement == null) return;
-        String rewritten = replacement + (space < 0 ? "" : input.substring(space));
+        String plain = input.startsWith("/") ? input.substring(1) : input;
+        String rewritten = CommandAliases.rewrite(input);
+        if (rewritten.equals(plain)) return;
         event.setParseResults(source.getServer().getCommands().getDispatcher().parse(rewritten, source));
     }
 
@@ -162,9 +151,9 @@ public final class DiscCommands {
                 {"/disc blacklist ", "<names>", "move discs, e.g. cat, strad. End with ' :stay' to lock, ' :flow' to unlock"},
                 {"/disc whitelist ", "5", "give every whitelisted disc 5%. Also works on blacklist; 0 excludes"},
                 {"/disc ", "<name> <percent|clear>", "one disc's chance"},
-                {"/disc clear", "", "clear all disc percentages, not the lists (same as /disc clearodds)"},
+                {"/disc clearodds", "", "clear all disc percentages, not the lists (/disc clear does the same)"},
                 {"/disc gui", "", "open the settings screen (a key can be set in Controls)"},
-                {"/disc mod ", "<mod> <percent|clear|enable|disable>", "per-mod chance or on/off"},
+                {"/disc mod ", "<mod> <percent|clear|enable|disable|whitelist|blacklist>", "per-mod chance, on/off, or move all its discs"},
                 {"/disc odds ", "<name>", "the chance of getting a disc"},
                 {"/disc reset", "", "reset everything. /disc simple: blacklisted discs less likely"},
                 {"/disc export ", "[names] [file]", "save settings to config/discchanger/lists"},
@@ -243,7 +232,7 @@ public final class DiscCommands {
         String partial = typed.substring(start).toLowerCase(Locale.ROOT);
         SuggestionsBuilder offset = builder.createOffset(builder.getStart() + start);
         if (wantsAction) {
-            for (String action : new String[] {"enable", "disable", "clear", "1", "5"}) {
+            for (String action : new String[] {"enable", "disable", "whitelist", "blacklist", "clear", "1", "5"}) {
                 if (action.startsWith(partial)) offset.suggest(action);
             }
         } else {
@@ -258,7 +247,7 @@ public final class DiscCommands {
 
     /** Plain "/disc mod": every mod with discs. Clicking one starts the command. */
     private static int listMods(CommandSourceStack source) {
-        say(source, "Mods with discs (click one, then add a percent, clear, enable or disable):");
+        say(source, "Mods with discs (click one, then add a percent, clear, enable, disable, whitelist or blacklist):");
         DiscBlacklist data = DiscBlacklist.get(source.getServer());
         discMods().forEach((id, name) -> {
             Double chance = data.getModChance(id);
@@ -277,12 +266,13 @@ public final class DiscCommands {
         if (!allowed(source)) return 0;
         Matcher match = CHANCE.matcher(input.trim());
         if (!match.matches()) {
-            source.sendFailure(Component.literal("Use /disc mod <mod> <percent, clear, enable or disable>."));
+            source.sendFailure(Component.literal("Use /disc mod <mod> <percent, clear, enable, disable, whitelist or blacklist>."));
             return 0;
         }
         String action = match.group(2).toLowerCase(Locale.ROOT);
         Double percent = number(action);
-        if (!action.equals("clear") && !action.equals("enable") && !action.equals("disable")
+        boolean move = action.equals("whitelist") || action.equals("blacklist");
+        if (!action.equals("clear") && !action.equals("enable") && !action.equals("disable") && !move
                 && (percent == null || !valid(percent))) {
             return badNumber(source);
         }
@@ -292,10 +282,20 @@ public final class DiscCommands {
             String name = part.trim();
             String mod = DiscNames.findMod(name, all);
             if (mod == null) {
-                say(source, "No mod with discs called \"" + name + "\".");
+                refuse(source, "No mod with discs called \"" + name + "\".");
                 continue;
             }
-            if (action.equals("enable") || action.equals("disable")) {
+            if (move) {
+                data.backup(source.getServer());
+                int moved = 0;
+                int locked = 0;
+                for (Item item : all) {
+                    if (!DiscBlacklist.modId(item).equals(mod)) continue;
+                    if (data.move(item, action.equals("blacklist"), null)) moved++; else locked++;
+                }
+                say(source, moved + " " + mod + " disc(s) moved to the " + action + "."
+                        + (locked > 0 ? " " + locked + " locked disc(s) stayed." : "") + " /disc undo reverts.");
+            } else if (action.equals("enable") || action.equals("disable")) {
                 data.setModDisabled(mod, action.equals("disable"));
                 say(source, mod + " discs " + action + "d.");
             } else {
@@ -328,9 +328,6 @@ public final class DiscCommands {
                                 .executes(c -> DiscListView.mod(c.getSource(), blacklist,
                                         StringArgumentType.getString(c, "mod"),
                                         IntegerArgumentType.getInteger(c, "page"))))));
-        for (String word : LIST_WORDS) {
-            command.then(Commands.literal(word).executes(c -> DiscListView.overview(c.getSource(), blacklist, 1)));
-        }
         return command.then(Commands.argument("input", StringArgumentType.greedyString())
                 .executes(c -> handle(c.getSource(), StringArgumentType.getString(c, "input"), blacklist)));
     }
@@ -389,7 +386,7 @@ public final class DiscCommands {
             if (name.isEmpty()) continue;
             List<Item> found = DiscNames.find(name, all);
             if (found.isEmpty()) {
-                say(source, "No disc called \"" + name + "\". Put a space before endings like :stay.");
+                refuse(source, "No disc called \"" + name + "\". Put a space before endings like :stay.");
                 continue;
             }
             if (found.size() > 1) {
@@ -402,7 +399,7 @@ public final class DiscCommands {
                     String note = lock == null ? "" : lock ? " (locked)" : " (unlocked)";
                     say(source, label + " is on the " + list + note + ".");
                 } else {
-                    say(source, label + " is locked. End with a space and :flow or :persistent to move it.");
+                    refuse(source, label + " is locked. Unlock it first (the lock box in the screen, or end with a space and :flow).");
                 }
             }
         }
@@ -511,7 +508,7 @@ public final class DiscCommands {
                 continue;
             }
             List<Item> found = DiscNames.find(name, all);
-            if (found.isEmpty()) say(source, "No disc called \"" + name + "\".");
+            if (found.isEmpty()) refuse(source, "No disc called \"" + name + "\".");
             if (found.size() > 1) say(source, "Several discs are called \"" + name + "\", so all are included.");
             for (Item item : found) {
                 data.setOverride(item, percent);
@@ -524,6 +521,11 @@ public final class DiscCommands {
 
     private static String format(double value) {
         return BigDecimal.valueOf(value).stripTrailingZeros().toPlainString();
+    }
+
+    /** Shown in red, and counted as a refusal by the settings screen. */
+    private static void refuse(CommandSourceStack source, String text) {
+        source.sendFailure(Component.literal(text));
     }
 
     private static int say(CommandSourceStack source, String text) {

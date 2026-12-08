@@ -27,23 +27,35 @@ public final class OpenScreenMessage {
     public final boolean simple;
     public final boolean opOnly;
     public final boolean canChange;
+    public final boolean isOp;
     public final double secret;
     public final List<Mod> mods;
     public final List<Disc> discs;
+    /** What the last change said, and whether it was refused. Empty when nothing was changed. */
+    public final String status;
+    public final boolean error;
 
     public OpenScreenMessage(boolean blacklistOn, boolean simple, boolean opOnly, boolean canChange,
-                             double secret, List<Mod> mods, List<Disc> discs) {
+                             boolean isOp, double secret, List<Mod> mods, List<Disc> discs,
+                             String status, boolean error) {
         this.blacklistOn = blacklistOn;
         this.simple = simple;
         this.opOnly = opOnly;
         this.canChange = canChange;
+        this.isOp = isOp;
         this.secret = secret;
         this.mods = mods;
         this.discs = discs;
+        this.status = status;
+        this.error = error;
     }
 
     /** Builds the current state, as seen by whoever ran the command. */
     public static OpenScreenMessage create(CommandSourceStack source) {
+        return create(source, "", false);
+    }
+
+    public static OpenScreenMessage create(CommandSourceStack source, String status, boolean error) {
         MinecraftServer server = source.getServer();
         DiscBlacklist data = DiscBlacklist.get(server);
         boolean on = server.getGameRules().getBoolean(DiscBlacklist.RULE);
@@ -70,7 +82,7 @@ public final class OpenScreenMessage {
             mods.add(new Mod(id, name, data.isModDisabled(id), chance == null ? -1 : chance));
         });
         return new OpenScreenMessage(on, simple, opOnly, source.hasPermission(2) || !opOnly,
-                data.getSecretPercent(), mods, discs);
+                source.hasPermission(2), data.getSecretPercent(), mods, discs, status, error);
     }
 
     public void encode(FriendlyByteBuf buf) {
@@ -78,6 +90,7 @@ public final class OpenScreenMessage {
         buf.writeBoolean(simple);
         buf.writeBoolean(opOnly);
         buf.writeBoolean(canChange);
+        buf.writeBoolean(isOp);
         buf.writeDouble(secret);
         buf.writeVarInt(mods.size());
         for (Mod mod : mods) {
@@ -96,6 +109,8 @@ public final class OpenScreenMessage {
             buf.writeDouble(disc.chance());
             buf.writeDouble(disc.effective());
         }
+        buf.writeUtf(status, 1000);
+        buf.writeBoolean(error);
     }
 
     public static OpenScreenMessage decode(FriendlyByteBuf buf) {
@@ -103,6 +118,7 @@ public final class OpenScreenMessage {
         boolean simple = buf.readBoolean();
         boolean opOnly = buf.readBoolean();
         boolean canChange = buf.readBoolean();
+        boolean isOp = buf.readBoolean();
         double secret = buf.readDouble();
         int modCount = buf.readVarInt();
         List<Mod> mods = new ArrayList<>();
@@ -115,7 +131,9 @@ public final class OpenScreenMessage {
             discs.add(new Disc(buf.readResourceLocation(), buf.readUtf(), buf.readUtf(), buf.readBoolean(),
                     buf.readBoolean(), buf.readDouble(), buf.readDouble()));
         }
-        return new OpenScreenMessage(on, simple, opOnly, canChange, secret, mods, discs);
+        String status = buf.readUtf(1000);
+        boolean error = buf.readBoolean();
+        return new OpenScreenMessage(on, simple, opOnly, canChange, isOp, secret, mods, discs, status, error);
     }
 
     public void handle(Supplier<NetworkEvent.Context> context) {

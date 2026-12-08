@@ -20,5 +20,7 @@ public final class DiscNetwork {
     public static void register() {
         CHANNEL.registerMessage(0, OpenScreenMessage.class, OpenScreenMessage::encode,
                 OpenScreenMessage::decode, OpenScreenMessage::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT));
+        CHANNEL.registerMessage(1, CommandMessage.class, CommandMessage::encode,
+                CommandMessage::decode, CommandMessage::handle, Optional.of(NetworkDirection.PLAY_TO_SERVER));
     }
 }
