@@ -57,6 +57,7 @@ public final class DiscCommands {
                         .then(Commands.literal("all").executes(c -> random(c.getSource(), true))))
                 .then(Commands.literal("clearodds").executes(c -> clearChances(c.getSource())))
                 .then(Commands.literal("unlock").executes(c -> unlockAll(c.getSource())))
+                .then(Commands.literal("lock").executes(c -> lockAll(c.getSource())))
                 .then(Commands.literal("gui").executes(c -> gui(c.getSource())))
                 .then(Commands.literal("help").executes(c -> help(c.getSource())))
                 .then(Commands.literal("odds")
@@ -154,7 +155,8 @@ public final class DiscCommands {
                 {"/disc ", "<name> <percent|clear>", "one disc's chance"},
                 {"/disc clearodds", "", "clear all disc percentages, not the lists (/disc clear does the same)"},
                 {"/disc gui", "", "open the settings screen (a key can be set in Controls)"},
-                {"/disc mod ", "<mod> <percent|clear|enable|disable|whitelist|blacklist|unlock>", "per-mod chance, on/off, move or unlock all its discs"},
+                {"/disc mod ", "<mod> <percent|clear|enable|disable|whitelist|blacklist|lock|unlock>", "per-mod chance, on/off, move, lock or unlock all its discs"},
+                {"/disc lock", "", "lock every disc to its current list (/disc unlock undoes it)"},
                 {"/disc unlock", "", "unlock every locked disc"},
                 {"/disc odds ", "<name>", "the chance of getting a disc"},
                 {"/disc reset", "", "reset everything. /disc simple: blacklisted discs less likely"},
@@ -173,6 +175,20 @@ public final class DiscCommands {
             source.sendSuccess(() -> text, false);
         }
         return 1;
+    }
+
+    private static int lockAll(CommandSourceStack source) {
+        if (!allowed(source)) return 0;
+        DiscBlacklist data = DiscBlacklist.get(source.getServer());
+        data.backup(source.getServer());
+        int count = 0;
+        for (Item item : DiscPool.all()) {
+            if (data.isLocked(item)) continue;
+            data.move(item, data.contains(item), Boolean.TRUE);
+            count++;
+        }
+        customized(source);
+        return say(source, count + " disc(s) locked to their lists. /disc undo reverts.");
     }
 
     private static int unlockAll(CommandSourceStack source) {
@@ -261,7 +277,7 @@ public final class DiscCommands {
         String partial = typed.substring(start).toLowerCase(Locale.ROOT);
         SuggestionsBuilder offset = builder.createOffset(builder.getStart() + start);
         if (wantsAction) {
-            for (String action : new String[] {"enable", "disable", "whitelist", "blacklist", "unlock", "clear", "1", "5"}) {
+            for (String action : new String[] {"enable", "disable", "whitelist", "blacklist", "lock", "unlock", "clear", "1", "5"}) {
                 if (action.startsWith(partial)) offset.suggest(action);
             }
         } else {
@@ -276,7 +292,7 @@ public final class DiscCommands {
 
     /** Plain "/disc mod": every mod with discs. Clicking one starts the command. */
     private static int listMods(CommandSourceStack source) {
-        say(source, "Mods with discs (click one, then add a percent, clear, enable, disable, whitelist, blacklist or unlock):");
+        say(source, "Mods with discs (click one, then add a percent, clear, enable, disable, whitelist, blacklist, lock or unlock):");
         DiscBlacklist data = DiscBlacklist.get(source.getServer());
         discMods().forEach((id, name) -> {
             Double chance = data.getModChance(id);
@@ -295,14 +311,16 @@ public final class DiscCommands {
         if (!allowed(source)) return 0;
         Matcher match = CHANCE.matcher(input.trim());
         if (!match.matches()) {
-            source.sendFailure(Component.literal("Use /disc mod <mod> <percent, clear, enable, disable, whitelist, blacklist or unlock>."));
+            source.sendFailure(Component.literal("Use /disc mod <mod> <percent, clear, enable, disable, whitelist, blacklist, lock or unlock>."));
             return 0;
         }
         String action = match.group(2).toLowerCase(Locale.ROOT);
         Double percent = number(action);
         boolean move = action.equals("whitelist") || action.equals("blacklist");
         boolean unlock = action.equals("unlock");
+        boolean lock = action.equals("lock");
         if (!action.equals("clear") && !action.equals("enable") && !action.equals("disable") && !move && !unlock
+                && !lock
                 && (percent == null || !valid(percent))) {
             return badNumber(source);
         }
@@ -322,6 +340,15 @@ public final class DiscCommands {
                     if (DiscBlacklist.modId(item).equals(mod) && data.unlock(item)) unlocked++;
                 }
                 say(source, unlocked + " " + mod + " disc(s) unlocked. /disc undo reverts.");
+            } else if (lock) {
+                data.backup(source.getServer());
+                int locked = 0;
+                for (Item item : all) {
+                    if (!DiscBlacklist.modId(item).equals(mod) || data.isLocked(item)) continue;
+                    data.move(item, data.contains(item), Boolean.TRUE);
+                    locked++;
+                }
+                say(source, locked + " " + mod + " disc(s) locked to their lists. /disc undo reverts.");
             } else if (move) {
                 data.backup(source.getServer());
                 int moved = 0;
